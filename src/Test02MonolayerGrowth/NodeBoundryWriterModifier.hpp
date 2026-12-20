@@ -1,6 +1,6 @@
 /*
 
-Copyright (c) 2005-2025, University of Oxford.
+Copyright (c) 2005-2019, University of Oxford.
 All rights reserved.
 
 University of Oxford means the Chancellor, Masters and Scholars of the
@@ -33,8 +33,8 @@ OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 */
 
-#ifndef ContactInhibitionModifier_mod_HPP_
-#define ContactInhibitionModifier_mod_HPP_
+#ifndef NodeBoundryWriterModifier_HPP_
+#define NodeBoundryWriterModifier_HPP_
 
 #include "ChasteSerialization.hpp"
 #include <boost/serialization/base_object.hpp>
@@ -42,13 +42,12 @@ OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "AbstractCellBasedSimulationModifier.hpp"
 
 /**
- * A modifier class which at each simulation time step records the 
- * volume of each cell and updates is radius based on the target area.
- * The values are stored in the CellData property.
- * To be used together with a target area modifier.
+ * A modifier class which at each simulation time step calculates the volume of each cell
+ * and stores it in in the CellData property as "volume". To be used in conjunction with
+ * contact inhibition cell cycle models.
  */
 template<unsigned DIM>
-class ContactInhibitionModifier_mod : public AbstractCellBasedSimulationModifier<DIM,DIM>
+class NodeBoundryWriterModifier : public AbstractCellBasedSimulationModifier<DIM,DIM>
 {
     /** Needed for serialization. */
     friend class boost::serialization::access;
@@ -59,23 +58,33 @@ class ContactInhibitionModifier_mod : public AbstractCellBasedSimulationModifier
      * @param archive  The boost archive.
      * @param version  The current version of this class.
      */
+    
+        std::string mOutputDirectory;
+
     template<class Archive>
     void serialize(Archive & archive, const unsigned int version)
     {
+        archive & mOutputDirectory;
         archive & boost::serialization::base_object<AbstractCellBasedSimulationModifier<DIM,DIM> >(*this);
+
     }
+
 
 public:
 
     /**
      * Default constructor.
      */
-    ContactInhibitionModifier_mod();
+    NodeBoundryWriterModifier();
 
     /**
      * Destructor.
      */
-    virtual ~ContactInhibitionModifier_mod();
+    virtual ~NodeBoundryWriterModifier();
+
+    virtual void SetOutputDirectory(std::string outputDirectory);
+
+    // std::string GetOutputDirectory();
 
     /**
      * Overridden UpdateAtEndOfTimeStep() method.
@@ -84,7 +93,9 @@ public:
      *
      * @param rCellPopulation reference to the cell population
      */
-    virtual void UpdateAtEndOfTimeStep(AbstractCellPopulation<DIM,DIM>& rCellPopulation) override;
+    virtual void UpdateAtEndOfTimeStep(AbstractCellPopulation<DIM>& rCellPopulation);
+
+    virtual void UpdateAtEndOfOutputTimeStep(AbstractCellPopulation<DIM>& rCellPopulation);
 
     /**
      * Overridden SetupSolve() method.
@@ -94,14 +105,7 @@ public:
      * @param rCellPopulation reference to the cell population
      * @param outputDirectory the output directory, relative to where Chaste output is stored
      */
-    virtual void SetupSolve(AbstractCellPopulation<DIM,DIM>& rCellPopulation, std::string outputDirectory) override;
-
-    /**
-     * Helper method to compute the volume of each cell in the population and store these in the CellData.
-     *
-     * @param rCellPopulation reference to the cell population
-     */
-    void UpdateCellData(AbstractCellPopulation<DIM,DIM>& rCellPopulation);
+    virtual void SetupSolve(AbstractCellPopulation<DIM>& rCellPopulation, std::string outputDirectory);
 
     /**
      * Overridden OutputSimulationModifierParameters() method.
@@ -109,10 +113,10 @@ public:
      *
      * @param rParamsFile the file stream to which the parameters are output
      */
-    void OutputSimulationModifierParameters(out_stream& rParamsFile) override;
+    void OutputSimulationModifierParameters(out_stream& rParamsFile);
 };
 
 #include "SerializationExportWrapper.hpp"
-EXPORT_TEMPLATE_CLASS_SAME_DIMS(ContactInhibitionModifier_mod)
+EXPORT_TEMPLATE_CLASS_SAME_DIMS(NodeBoundryWriterModifier)
 
-#endif // ContactInhibitionModifier_mod_HPP_
+#endif /*NodeBoundryWriterModifier_HPP_*/

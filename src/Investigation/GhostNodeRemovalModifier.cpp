@@ -35,11 +35,12 @@ OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "GhostNodeRemovalModifier.hpp"
 #include "MeshBasedCellPopulationWithGhostNodes.hpp"
+#include "RandomNumberGenerator.hpp"
 
 template<unsigned DIM>
 GhostNodeRemovalModifier<DIM>::GhostNodeRemovalModifier()
     : AbstractCellBasedSimulationModifier<DIM>(),
-    mVolumeThreshold(0.4)
+    mVolumeThreshold(0.1)
 {
 }
 
@@ -75,7 +76,18 @@ void GhostNodeRemovalModifier<DIM>::UpdateGhostNodes(AbstractCellPopulation<DIM,
     
     MeshBasedCellPopulationWithGhostNodes<DIM>* p_static_cast_cell_population = static_cast<MeshBasedCellPopulationWithGhostNodes<DIM>*>(&rCellPopulation);
 
-    p_static_cast_cell_population->CreateVoronoiTessellation();
+    double dt = SimulationTime::Instance()->GetTimeStep();
+    double reproduction_time = 1.0;
+    double acceptance_probability = dt / reproduction_time;
+    if (acceptance_probability < 0.0)
+    {
+        acceptance_probability = 0.0;
+    }
+    if (acceptance_probability > 1.0)
+    {
+        acceptance_probability = 1.0;
+    }
+
 
     for (typename AbstractMesh<DIM, DIM>::NodeIterator node_iter = p_static_cast_cell_population->rGetMesh().GetNodeIteratorBegin();
          node_iter != p_static_cast_cell_population->rGetMesh().GetNodeIteratorEnd();
@@ -85,35 +97,89 @@ void GhostNodeRemovalModifier<DIM>::UpdateGhostNodes(AbstractCellPopulation<DIM,
 
         if (p_static_cast_cell_population->IsGhostNode(node_index))
         {
-            double element_volume = p_static_cast_cell_population->GetVoronoiTessellation()->GetVolumeOfElement(node_index);   
+            std::set<unsigned> first_shell = p_static_cast_cell_population->GetNeighbouringNodeIndices(node_index);
+            std::set<unsigned> visited_nodes;
+            visited_nodes.insert(node_index);
+            visited_nodes.insert(first_shell.begin(), first_shell.end());
 
-            double threshold_element_volume = mVolumeThreshold;
-
-            if (element_volume < threshold_element_volume)
+            std::set<unsigned> second_shell;
+            for (std::set<unsigned>::const_iterator iter = first_shell.begin(); iter != first_shell.end(); ++iter)
             {
-                p_static_cast_cell_population->RemoveGhostNode(node_index);
+                std::set<unsigned> neighbours = p_static_cast_cell_population->GetNeighbouringNodeIndices(*iter);
+                for (std::set<unsigned>::const_iterator neighbour_iter = neighbours.begin(); neighbour_iter != neighbours.end(); ++neighbour_iter)
+                {
+                    if (visited_nodes.find(*neighbour_iter) == visited_nodes.end())
+                    {
+                        second_shell.insert(*neighbour_iter);
+                    }
+                }
             }
-            else 
-            {
-                // If no ghost neighbours remove the ghost node
-                std::set<unsigned> neighbour_indices = p_static_cast_cell_population->GetNeighbouringNodeIndices(node_index);
+            visited_nodes.insert(second_shell.begin(), second_shell.end());
 
-                for (std::set<unsigned>::iterator iter = neighbour_indices.begin();
-                    iter != neighbour_indices.end();)
+            std::set<unsigned> third_shell;
+            for (std::set<unsigned>::const_iterator iter = second_shell.begin(); iter != second_shell.end(); ++iter)
+            {
+                std::set<unsigned> neighbours = p_static_cast_cell_population->GetNeighbouringNodeIndices(*iter);
+                for (std::set<unsigned>::const_iterator neighbour_iter = neighbours.begin(); neighbour_iter != neighbours.end(); ++neighbour_iter)
+                {
+                    if (visited_nodes.find(*neighbour_iter) == visited_nodes.end())
+                    {
+                        third_shell.insert(*neighbour_iter);
+                    }
+                }
+            }
+
+            bool has_real_node_within_three_hops = false;
+            const std::set<unsigned>* shells[] = {&first_shell, &second_shell, &third_shell};
+            for (unsigned shell_index = 0; shell_index < 3; ++shell_index)
+            {
+                for (std::set<unsigned>::const_iterator iter = shells[shell_index]->begin();
+                     iter != shells[shell_index]->end(); ++iter)
                 {
                     if (!p_static_cast_cell_population->IsGhostNode(*iter))
                     {
-                        neighbour_indices.erase(iter++);
-                    }
-                    else
-                    {
-                        ++iter;
+                        has_real_node_within_three_hops = true;
+                        break;
                     }
                 }
-                if (neighbour_indices.size()==0)
+                if (has_real_node_within_three_hops)
                 {
-                    p_static_cast_cell_population->RemoveGhostNode(node_index);
+                    break;
                 }
+            }
+
+            bool is_close_to_boundary = false;
+            for (std::set<unsigned>::const_iterator iter = second_shell.begin(); iter != second_shell.end(); ++iter)
+            {
+                if (p_static_cast_cell_population->IsGhostNode(*iter))
+                {
+                    std::set<unsigned> neighbours = p_static_cast_cell_population->GetNeighbouringNodeIndices(*iter);
+                    unsigned ghost_neighbour_count = 0;
+                    bool has_real_neighbour = false;
+                    for (std::set<unsigned>::const_iterator neighbour_iter = neighbours.begin(); neighbour_iter != neighbours.end(); ++neighbour_iter)
+                    {
+                        if (p_static_cast_cell_population->IsGhostNode(*neighbour_iter))
+                        {
+                            ++ghost_neighbour_count;
+                        }
+                        else
+                        {
+                            has_real_neighbour = true;
+                        }
+                    }
+
+                    if (ghost_neighbour_count < 5 && !has_real_neighbour)
+                    {
+                        is_close_to_boundary = true;
+                        break;
+                    }
+                }
+            }
+
+            double random_value = RandomNumberGenerator::Instance()->ranf();
+            if (!has_real_node_within_three_hops && is_close_to_boundary && random_value < acceptance_probability)
+            {
+                p_static_cast_cell_population->RemoveGhostNode(node_index);
             }
         }
     }

@@ -33,33 +33,23 @@ OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 */
 
-#ifndef VEGFCHEMOTAXISPOTTSUPDATERULE_HPP_
-#define VEGFCHEMOTAXISPOTTSUPDATERULE_HPP_
+#ifndef GhostNodePositionModifier_HPP_
+#define GhostNodePositionModifier_HPP_
 
 #include "ChasteSerialization.hpp"
 #include <boost/serialization/base_object.hpp>
 
-#include "AbstractPottsUpdateRule.hpp"
-#include "PottsBasedCellPopulation.hpp"
+#include "AbstractCellBasedSimulationModifier.hpp"
 
 /**
- * A simple update rule class to represent simple chemotaxis in the positive x y z direction for use in Potts based simulations.
- *
- * Note this currently assumes cells don't grow, i.e the target volume is constant
- * for each cell over time.
+ * A modifier class in which the mean levels of Delta in neighbouring cells
+ * are computed and stored in CellData. To be used in conjunction with Delta
+ * Notch cell cycle models.
  */
 template<unsigned DIM>
-class VegfChemotaxisPottsUpdateRule : public AbstractPottsUpdateRule<DIM>
+class GhostNodePositionModifier : public AbstractCellBasedSimulationModifier<DIM,DIM>
 {
-friend class TestPottsUpdateRules;
-
-private:
-
-    /**
-     * Magnitude of chemotaxis.
-     */
-    double mChemotaxisParameter;
-
+    /** Needed for serialization. */
     friend class boost::serialization::access;
     /**
      * Boost Serialization method for archiving/checkpointing.
@@ -71,59 +61,62 @@ private:
     template<class Archive>
     void serialize(Archive & archive, const unsigned int version)
     {
-        archive & boost::serialization::base_object<AbstractPottsUpdateRule<DIM> >(*this);
-        archive & mChemotaxisParameter;
+        archive & boost::serialization::base_object<AbstractCellBasedSimulationModifier<DIM,DIM> >(*this);
+        archive & mVolumeThreshold;
     }
+
+    double mVolumeThreshold;
 
 public:
 
     /**
-     * Constructor.
+     * Default constructor.
      */
-    VegfChemotaxisPottsUpdateRule();
+    GhostNodePositionModifier();
 
     /**
      * Destructor.
      */
-    ~VegfChemotaxisPottsUpdateRule();
+    virtual ~GhostNodePositionModifier();
+
+    virtual void SetVolumeThreshold(double volumeThreshold);
 
     /**
-     * Overridden EvaluateHamiltonianContribution() method
+     * Overridden UpdateAtEndOfTimeStep() method.
      *
-     * Assigns a greater propensity for moving in an increasing x, y (and z) direction.
+     * Specifies what to do in the simulation at the end of each time step.
      *
-     * @param currentNodeIndex The index of the current node/lattice site
-     * @param targetNodeIndex The index of the target node/lattice site
-     * @param rCellPopulation The cell population
-     *
-     * @return The difference in the Hamiltonian with the configuration of the target node
-     * having the same spin as the current node with the current configuration. i.e H_1-H_0
+     * @param rCellPopulation reference to the cell population
      */
-    double EvaluateHamiltonianContribution(unsigned currentNodeIndex,
-                                           unsigned targetNodeIndex,
-                                           PottsBasedCellPopulation<DIM>& rCellPopulation);
+    virtual void UpdateAtEndOfTimeStep(AbstractCellPopulation<DIM,DIM>& rCellPopulation);
 
     /**
-     * @return mChemotaxisParameter
-     */
-    double GetChemotaxisParameter();
-
-    /**
-     * Set mChemotaxisParameter.
+     * Overridden SetupSolve() method.
      *
-     * @param chemotaxisParameter the new value of mChemotaxisParameter
+     * Specifies what to do in the simulation before the start of the time loop.
+     *
+     * @param rCellPopulation reference to the cell population
+     * @param outputDirectory the output directory, relative to where Chaste output is stored
      */
-    void SetChemotaxisParameter(double chemotaxisParameter);
+    virtual void SetupSolve(AbstractCellPopulation<DIM,DIM>& rCellPopulation, std::string outputDirectory);
 
     /**
-     * Overridden OutputUpdateRuleParameters() method.
+     * Helper method to remove ghost nodes if too small or only connected to real cells
+     *
+     * @param rCellPopulation reference to the cell population
+     */
+    void UpdateGhostNodes(AbstractCellPopulation<DIM,DIM>& rCellPopulation);
+
+    /**
+     * Overridden OutputSimulationModifierParameters() method.
+     * Output any simulation modifier parameters to file.
      *
      * @param rParamsFile the file stream to which the parameters are output
      */
-    void OutputUpdateRuleParameters(out_stream& rParamsFile);
+    void OutputSimulationModifierParameters(out_stream& rParamsFile);
 };
 
 #include "SerializationExportWrapper.hpp"
-EXPORT_TEMPLATE_CLASS_SAME_DIMS(VegfChemotaxisPottsUpdateRule)
+EXPORT_TEMPLATE_CLASS_SAME_DIMS(GhostNodePositionModifier)
 
-#endif /*VEGFCHEMOTAXISPOTTSUPDATERULE_HPP_*/
+#endif /*GhostNodePositionModifier_HPP_*/

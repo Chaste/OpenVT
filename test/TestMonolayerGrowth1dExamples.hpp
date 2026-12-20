@@ -69,7 +69,7 @@ OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "NodeBasedCellPopulation.hpp"
 #include "QuadraticRepulsionForce.hpp"
-#include "LogRepulsionForce.hpp"
+// #include "LogRepulsionForce.hpp"
 
 #include "VertexBasedCellPopulation.hpp"
 #include "HoneycombVertexMeshGenerator.hpp"
@@ -102,14 +102,15 @@ private:
     
 public:
 
-    void Test1dNodeChainCompression()
+    void noTest1dNodeChainCompression()
     {
         double end_time = 5.0;
         double dt = 0.001;
         unsigned output_timesteps = 10;
-		double linear_spring_stiffness = 18.2816648;
-        // double quadratic_spring_stiffness = 88.54;
-        double quadratic_spring_stiffness = CommandLineArguments::Instance()->GetDoubleCorrespondingToOption("-p_quadratic_spring_stiffness");
+		// double linear_spring_stiffness = 18.2816648;
+        double linear_spring_stiffness = CommandLineArguments::Instance()->GetDoubleCorrespondingToOption("-linear_scale");
+        double quadratic_spring_stiffness = 88.54;
+        // double quadratic_spring_stiffness = CommandLineArguments::Instance()->GetDoubleCorrespondingToOption("-linear_scale");
         double log_spring_stiffness = 15.6556;
         //double compression = 0.5;
         //unsigned num_cells = 10;
@@ -119,7 +120,7 @@ public:
 
         std::string tissue_types[2] = {"HomogeneousChain","HeterogeneousChain"};
 
-        for (unsigned force_type_index = 0; force_type_index != 3; force_type_index++)
+        for (unsigned force_type_index = 0; force_type_index != 1; force_type_index++)
         {
             std::string force_type = force_types[force_type_index];
 
@@ -179,13 +180,13 @@ public:
                     p_quadratic_force->SetCutOffLength(1.6);
                     simulator.AddForce(p_quadratic_force);
                 }
-                else if(force_type.compare("Log")==0)
-                {
-                    MAKE_PTR(LogRepulsionForce<1>, p_log_force);
-                    p_log_force->SetRepulsionMagnitude(log_spring_stiffness);
-                    p_log_force->SetCutOffLength(1.5);
-                    simulator.AddForce(p_log_force);
-                }
+                // else if(force_type.compare("Log")==0)
+                // {
+                //     MAKE_PTR(LogRepulsionForce<1>, p_log_force);
+                //     p_log_force->SetRepulsionMagnitude(log_spring_stiffness);
+                //     p_log_force->SetCutOffLength(1.5);
+                //     simulator.AddForce(p_log_force);
+                // }
                 else
                 {
                     NEVER_REACHED;
@@ -335,13 +336,13 @@ public:
 
     }
 
-    void noTest2dVertexChainCompression()
+    void Test2dVertexChainCompression()
     {
-        double end_time = 10.0;//1.0;
-		double dt = 0.0001;
-        unsigned output_timesteps = 100;
+        double end_time = 4.0;//1.0;
+		double dt = 0.001;
+        unsigned output_timesteps = 10;
         
-        double timescale = 0.16094; // to match 9CD at 1 hr
+        double vertex_time_scale = CommandLineArguments::Instance()->GetDoubleCorrespondingToOption("-vertex_time_scale");
         
         //double target_area = 50.0;
         //double target_area_parameter = 5.0;
@@ -354,7 +355,7 @@ public:
 
         std::string tissue_types[2] = {"HomogeneousChain","HeterogeneousChain"};
         
-        for (unsigned tissue_type_index = 1; tissue_type_index != 2; tissue_type_index++)
+        for (unsigned tissue_type_index = 0; tissue_type_index != 2; tissue_type_index++)
         {
             std::string tissue_type = tissue_types[tissue_type_index];
 
@@ -365,12 +366,12 @@ public:
             if(tissue_type.compare("HomogeneousChain")==0)
             {
                 //mesh_string = "projects/OpenVtMonolayer/src/homogeneous_chain";
-                mesh_string = "projects/OpenVtMonolayer/src/square_homogeneous_chain";
+                mesh_string = "projects/OpenVT/src/square_homogeneous_chain";
             }
             else if(tissue_type.compare("HeterogeneousChain")==0)
             {
                 //mesh_string = "projects/OpenVtMonolayer/src/heterogeneous_chain";
-                mesh_string = "projects/OpenVtMonolayer/src/square_heterogeneous_chain";
+                mesh_string = "projects/OpenVT/src/square_heterogeneous_chain";
             }
             else
             {
@@ -397,31 +398,35 @@ public:
             simulator.SetSamplingTimestepMultiple(output_timesteps);
 
             MAKE_PTR(SimplifiedNagaiHondaForce<2>, p_force);
-            p_force->SetNagaiHondaDeformationEnergyParameter(timescale*100.0); //100.0
-            p_force->SetNagaiHondaMembraneSurfaceEnergyParameter(timescale*10.0); // 10.0
+            p_force->SetNagaiHondaDeformationEnergyParameter(vertex_time_scale*100.0); //100.0
+            p_force->SetNagaiHondaMembraneSurfaceEnergyParameter(vertex_time_scale*1.0); // 10.0
             // p_force->SetNagaiHondaTargetAreaParameter(0.5*sqrt(3.0)); 
             // p_force->SetNagaiHondaTargetPerimeterParameter(2.0*sqrt(3.0)); 
             p_force->SetNagaiHondaTargetAreaParameter(1.0); 
             p_force->SetNagaiHondaTargetPerimeterParameter(4.0);
 
             // So no difference between cells cell and cell boundary
-            p_force->SetNagaiHondaCellCellAdhesionEnergyParameter(0.0);
-            p_force->SetNagaiHondaCellBoundaryAdhesionEnergyParameter(0.0);
+            // p_force->SetNagaiHondaCellCellAdhesionEnergyParameter(0.0);
+            // p_force->SetNagaiHondaCellBoundaryAdhesionEnergyParameter(0.0);
+
+            // So no difference between cells cell and cell boundary
+            p_force->SetNagaiHondaCellCellAdhesionEnergyParameter(5.0);
+            p_force->SetNagaiHondaCellBoundaryAdhesionEnergyParameter(5.0);
             
 
             simulator.AddForce(p_force);
             
 
-        // Create some boundary conditions and pass them to the simulation
-        c_vector<double,2> point = zero_vector<double>(2);
-        c_vector<double,2> normal = zero_vector<double>(2);
-        normal(1) = -1.0;
-        MAKE_PTR_ARGS(PlaneBoundaryCondition<2>, p_bc1, (&cell_population, point, normal)); // y>0
-        simulator.AddCellPopulationBoundaryCondition(p_bc1);
-        point(1) = 1.0;
-        normal(1) = 1.0;
-        MAKE_PTR_ARGS(PlaneBoundaryCondition<2>, p_bc2, (&cell_population, point, normal)); // y<1
-        simulator.AddCellPopulationBoundaryCondition(p_bc2);
+            // Create some boundary conditions and pass them to the simulation
+            c_vector<double,2> point = zero_vector<double>(2);
+            c_vector<double,2> normal = zero_vector<double>(2);
+            normal(1) = -1.0;
+            MAKE_PTR_ARGS(PlaneBoundaryCondition<2>, p_bc1, (&cell_population, point, normal)); // y>0
+            simulator.AddCellPopulationBoundaryCondition(p_bc1);
+            point(1) = 1.0;
+            normal(1) = 1.0;
+            MAKE_PTR_ARGS(PlaneBoundaryCondition<2>, p_bc2, (&cell_population, point, normal)); // y<1
+            simulator.AddCellPopulationBoundaryCondition(p_bc2);
 
             simulator.Solve();
             

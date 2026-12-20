@@ -38,12 +38,12 @@ OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 bool OffLatticeSimulationWithPopulationBasedStoppingEvent::StoppingEventHasOccurred()
 {
-    // Stop if there are more than 100 cells
+    // Stop if there are more than 1000 cells
     bool has_occurred = false;
     AbstractCellPopulation<2>& rCellPopulation = this->mrCellPopulation;
     // PRINT_VARIABLE(rCellPopulation.GetNumRealCells());
     unsigned num_cells = rCellPopulation.GetNumRealCells();
-    if (num_cells >= 1000)
+    if (num_cells >= 10000)
     {
         
         rCellPopulation.WriteResultsToFiles(this->mSimulationOutputDirectory+"/");
@@ -58,6 +58,41 @@ bool OffLatticeSimulationWithPopulationBasedStoppingEvent::StoppingEventHasOccur
         has_occurred = true;
 
     }
+
+    double current_time = SimulationTime::Instance()->GetTime();
+    if (current_time > 0.0 && num_cells > 1 && false)
+    {    
+        // set a stopping condition based on the maximum displacement of the cells in the population
+        double max_displacement = 0.0;
+        double delta_t = SimulationTime::Instance()->GetTimeStep();
+        // Iterate through all the nodes in the cell population (generic, works for both
+        // node-based and vertex-based populations) and find the maximum displacement
+        for (typename AbstractMesh<2, 2>::NodeIterator node_iter = rCellPopulation.rGetMesh().GetNodeIteratorBegin();
+                node_iter != rCellPopulation.rGetMesh().GetNodeIteratorEnd();
+                ++node_iter)
+        {
+            double displacement_i = delta_t * norm_2(node_iter->rGetAppliedForce());
+            // PRINT_VARIABLE(displacement_i);
+            if (displacement_i > max_displacement)
+            {
+                max_displacement = displacement_i;
+            }
+        }
+        if (max_displacement < 1e-10)
+        {
+            rCellPopulation.WriteResultsToFiles(this->mSimulationOutputDirectory+"/");
+
+            // Call UpdateAtEndOfOutputTimeStep() on each modifier
+            for (typename std::vector<boost::shared_ptr<AbstractCellBasedSimulationModifier<2> > >::iterator iter = mSimulationModifiers.begin();
+                iter != mSimulationModifiers.end();
+                ++iter)
+            {
+                (*iter)->UpdateAtEndOfOutputTimeStep(rCellPopulation);
+            }
+            has_occurred = true;
+        }
+    }
+
 
     return has_occurred;
 

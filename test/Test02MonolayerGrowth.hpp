@@ -103,6 +103,8 @@ OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ContactInhibitionModifier.hpp"
 #include "GeneralisedLinearSpringForceWithMinDistanceItem.hpp"
 
+#include <random>
+
 // #include "FixedGrowthModelWithContactInhibition_mod.hpp"
 // #include "ContactInhibitionModifier_mod.hpp"
 // #include "GeneralisedLinearSpringForceWithMinDistanceItem_mod.hpp"
@@ -134,37 +136,27 @@ private:
             p_cell->SetCellProliferativeType(p_stem_type);
       
 
-            // generate normal random variable with mean 2 and std dev 0.4^2
             double growth_rate = 1.0/5.0;
-            double final_area_i = -1.0;
-            while (final_area_i <= 0.0)
-            {
-                final_area_i = RandomNumberGenerator::Instance()->NormalRandomDeviate(2.0, 0.4);
-                // PRINT_VARIABLE(final_area_i);
-            }
-            double initial_area = 0.5*final_area_i;
-            double birth_time = (final_area_i - initial_area)/growth_rate;
+            double initial_area = 1.0;
+            double initial_radius = std::sqrt(initial_area / M_PI);
+            double initial_final_area = RandomNumberGenerator::Instance()->NormalRandomDeviate(2.0, 0.2);
+            double initial_birth_age = (initial_final_area - initial_area) / growth_rate;
 
-
-            p_cell->SetBirthTime(birth_time);
-            // p_cycle_model->SetPhaseTimer(birth_time);
-            // p_cycle_model->SetFreeAreaFraction(p_beta);
-            // p_cycle_model->SetFreeSurfaceFraction(p_gamma);
+            p_cell->SetBirthTime(SimulationTime::Instance()->GetTime());
 
             p_cell->InitialiseCellCycleModel();
+            p_cell->GetCellData()->SetItem("IsVertexBased", 0.0);
 
-            // Set Target Area so dont need to use a growth model in vertex simulations
-            p_cell->GetCellData()->SetItem("target area", final_area_i);
-            // p_cell->GetCellData()->SetItem("growth rate", 0.2); //0.1
-            p_cell->GetCellData()->SetItem("growth rate", growth_rate); //0.9116
-
-            p_cell->GetCellData()->SetItem("birth age", 10.0);
+            p_cell->GetCellData()->SetItem("final area", initial_final_area);
+            p_cell->GetCellData()->SetItem("growth rate", growth_rate);
+            p_cell->GetCellData()->SetItem("birth age", initial_birth_age);
 
             p_cell->GetCellData()->SetItem("growth inhibited", 0.0);
-            p_cell->GetCellData()->SetItem("Radius", initial_area);
-            p_cell->GetCellData()->SetItem("Deformable Radius", initial_area);
-            // p_cell->GetCellData()->SetItem("Initial_Radius", 0.35);
-            p_cell->GetCellData()->SetItem("cell age", birth_time);
+            p_cell->GetCellData()->SetItem("Radius", initial_radius);
+            p_cell->GetCellData()->SetItem("Deformable Radius", initial_radius);
+            p_cell->GetCellData()->SetItem("Initial_Area", initial_area);
+            p_cell->GetCellData()->SetItem("target area", initial_area);
+            p_cell->GetCellData()->SetItem("cell age", 0.0);
             p_cell->GetCellData()->SetItem("FreeSurfaceFraction", 1.0);
             p_cell->GetCellData()->SetItem("FreeAreaFraction", 1.0);
             p_cell->GetCellData()->SetItem("p_beta", p_beta);
@@ -180,6 +172,23 @@ public:
      */
     void Test2DMonolayerWithoutDiffusionSingleCell()
     {
+
+        // I want to test that chastes normal random number generator is working correctly and that the mean and std dev are correct.
+        // I will generate 1000 random numbers and output them to a csv file.
+        const char* home_directory = std::getenv("HOME");
+        std::string output_directory = (home_directory ? home_directory : ".") + std::string("/testoutput");
+        int mkdir_result = std::system(("mkdir -p \"" + output_directory + "\"").c_str());
+        (void)mkdir_result;
+        std::string data_file = output_directory + "/random_numbers.csv";
+        std::ofstream file(data_file.c_str());
+        for (int i = 0; i < 10000; i++)
+        {
+            double random_number = RandomNumberGenerator::Instance()->NormalRandomDeviate(2.0, 0.4);
+            file << random_number << std::endl;
+        }
+        file.close();
+        
+
         TRACE("Running Test2DMonolayerWithoutDiffusionSingleCell with parameters:");
         double spring_stiffness = 0.0;
         // create a string identifier to take the string values of either linear, quadratic or log force law
@@ -259,7 +268,7 @@ public:
         // Node<2> node5(4, cell_5.data(), false);
         // p_mesh->AddNode(&node5);
 
-        p_mesh->SetMaximumInteractionDistance(1.1*cut_off_length);
+        p_mesh->SetMaximumInteractionDistance(1.5*cut_off_length);
 
         std::vector<CellPtr> cells;
         GenerateCells(p_mesh->GetNumNodes(),cells, false, p_beta, p_gamma);
@@ -278,7 +287,7 @@ public:
 
         OffLatticeSimulationWithPopulationBasedStoppingEvent simulator(cell_population);
         simulator.SetOutputDirectory(output_name);
-        simulator.SetDt(0.002);
+        simulator.SetDt(0.005);
         simulator.SetSamplingTimestepMultiple(sample_rate); // Every 4 hours
         simulator.SetEndTime(end_time);
 
@@ -327,7 +336,7 @@ public:
         boost::shared_ptr<CellDataItemWriter<2,2> > p4_writer(new CellDataItemWriter<2,2>("Radius"));
         cell_population.AddCellWriter(p4_writer);
 
-        boost::shared_ptr<CellDataItemWriter<2,2> > p5_writer(new CellDataItemWriter<2,2>("target area"));
+        boost::shared_ptr<CellDataItemWriter<2,2> > p5_writer(new CellDataItemWriter<2,2>("final area"));
         cell_population.AddCellWriter(p5_writer);
 
         boost::shared_ptr<CellDataItemWriter<2,2> > p6_writer(new CellDataItemWriter<2,2>("birth age"));
@@ -336,6 +345,7 @@ public:
         boost::shared_ptr<CellDataItemWriter<2,2> > p7_writer(new CellDataItemWriter<2,2>("Deformable Radius"));
         cell_population.AddCellWriter(p7_writer);
 
+        TRACE("Setup complete, starting simulation");
         simulator.Solve();
 
     }

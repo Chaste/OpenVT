@@ -303,11 +303,22 @@ c_vector<double, SPACE_DIM> GeneralisedLinearSpringForceWithMinDistanceItem<ELEM
     CellPtr p_cell_B = rCellPopulation.GetCellUsingLocationIndex(nodeBGlobalIndex);
 
     double current_radius_a = p_cell_A->GetCellData()->GetItem("Radius");
-    p_node_a->SetRadius(current_radius_a);
     double current_radius_b = p_cell_B->GetCellData()->GetItem("Radius");
-    p_node_b->SetRadius(current_radius_b);
 
-    if (bool(dynamic_cast<NodeBasedCellPopulation<SPACE_DIM>*>(&rCellPopulation)))
+    // Store the radii on the nodes, except for mesh-based (Voronoi tessellation) populations: there
+    // the node radius is never used (radii are read from the cell data above), and once a real cell
+    // is node 0 a set radius makes MeshBasedCellPopulation::Update() read the radius of every node,
+    // which throws for ghost nodes that have just been recreated by a remesh.
+    // Node-based (overlapping spheres) populations behave exactly as before.
+    if (dynamic_cast<MeshBasedCellPopulation<ELEMENT_DIM,SPACE_DIM>*>(&rCellPopulation) == nullptr)
+    {
+        p_node_a->SetRadius(current_radius_a);
+        p_node_b->SetRadius(current_radius_b);
+    }
+
+    
+
+    if (bool(dynamic_cast<NodeBasedCellPopulation<SPACE_DIM>*>(&rCellPopulation)) || bool(dynamic_cast<MeshBasedCellPopulation<SPACE_DIM>*>(&rCellPopulation)) )
     {
         // node_a_radius = p_node_a->GetRadius();
         // node_b_radius = p_node_b->GetRadius();
@@ -352,7 +363,8 @@ c_vector<double, SPACE_DIM> GeneralisedLinearSpringForceWithMinDistanceItem<ELEM
 
     if (bool(dynamic_cast<MeshBasedCellPopulation<ELEMENT_DIM,SPACE_DIM>*>(&rCellPopulation)))
     {
-        rest_length_final = static_cast<MeshBasedCellPopulation<ELEMENT_DIM,SPACE_DIM>*>(&rCellPopulation)->GetRestLength(nodeAGlobalIndex, nodeBGlobalIndex);
+        // rest_length_final = static_cast<MeshBasedCellPopulation<ELEMENT_DIM,SPACE_DIM>*>(&rCellPopulation)->GetRestLength(nodeAGlobalIndex, nodeBGlobalIndex);
+        rest_length_final = node_a_radius+node_b_radius;
     }
     else if (bool(dynamic_cast<NodeBasedCellPopulation<SPACE_DIM>*>(&rCellPopulation)))
     {
@@ -438,7 +450,7 @@ c_vector<double, SPACE_DIM> GeneralisedLinearSpringForceWithMinDistanceItem<ELEM
     double a_rest_length = rest_length*0.5;
     double b_rest_length = a_rest_length;
 
-    if (bool(dynamic_cast<NodeBasedCellPopulation<SPACE_DIM>*>(&rCellPopulation)))
+    if (bool(dynamic_cast<NodeBasedCellPopulation<SPACE_DIM>*>(&rCellPopulation)) || bool(dynamic_cast<MeshBasedCellPopulation<SPACE_DIM>*>(&rCellPopulation)))
     {
         assert(node_a_radius > 0 && node_b_radius > 0);
         a_rest_length = (node_a_radius/(node_a_radius+node_b_radius))*rest_length;
@@ -536,7 +548,6 @@ c_vector<double, SPACE_DIM> GeneralisedLinearSpringForceWithMinDistanceItem<ELEM
     //         return zero_vector<double>(SPACE_DIM);
     //     }
     // }
-
 }
 
 template<unsigned ELEMENT_DIM, unsigned SPACE_DIM>

@@ -101,7 +101,7 @@ private:
     
 public:
 
-    void Test1dNodeChainCompression()
+    void noTest1dNodeChainCompression()
     {
         double end_time = 10.0;
         double dt = 0.001;
@@ -326,11 +326,11 @@ public:
 
     }
 
-    void noTest2dVertexChainCompression()
+    void Test2dVertexChainCompression()
     {
         double end_time = 10.0;//1.0;
-		double dt = 0.0001;
-        unsigned output_timesteps = 100;
+		double dt = 0.001;
+        unsigned output_timesteps = 10;
         
         double timescale = 20.5;
         
@@ -392,8 +392,8 @@ public:
             p_force->SetNagaiHondaTargetPerimeterParameter(2.0*sqrt(3.0)); 
 
             // So no difference between cells cell and cell boundary
-            p_force->SetNagaiHondaCellCellAdhesionEnergyParameter(0.0);
-            p_force->SetNagaiHondaCellBoundaryAdhesionEnergyParameter(0.0);
+            p_force->SetNagaiHondaCellCellAdhesionEnergyParameter(5.0);
+            p_force->SetNagaiHondaCellBoundaryAdhesionEnergyParameter(5.0);
             
 
             simulator.AddForce(p_force);

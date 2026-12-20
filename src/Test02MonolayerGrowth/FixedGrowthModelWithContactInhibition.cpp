@@ -43,12 +43,14 @@ OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <iostream>
 
 #include "RandomNumberGenerator.hpp"
+#include <random>
 
 template<class Archive>
 void FixedGrowthModelWithContactInhibition::serialize(Archive & archive, const unsigned int version)
 {
     // Archive cell-cycle model using serialization code from AbstractSimplePhaseBasedCellCycleModel
     archive & boost::serialization::base_object<AbstractSimplePhaseBasedCellCycleModel>(*this);
+    archive & mIsVertexBased;
 }
 
 FixedGrowthModelWithContactInhibition::FixedGrowthModelWithContactInhibition()
@@ -57,6 +59,7 @@ FixedGrowthModelWithContactInhibition::FixedGrowthModelWithContactInhibition()
     // SetPhaseDurations();
     mPhaseTimer = 0.0;
     mLastCellAge = 0.0;
+    mIsVertexBased = false;
     // mBeta = 1.0;  // Default threshold for area fraction below which growth is inhibited
     // mGamma = 1.0; // Default threshold for surface area fraction below which growth is inhibited
 }
@@ -102,14 +105,28 @@ double FixedGrowthModelWithContactInhibition::GetPhaseTimer()
     return mPhaseTimer;
 }
 
+void FixedGrowthModelWithContactInhibition::SetIsVertexBased(bool isVertexBased)
+{
+    mIsVertexBased = isVertexBased;
+}
+
+bool FixedGrowthModelWithContactInhibition::GetIsVertexBased() const
+{
+    return mIsVertexBased;
+}
+
 bool FixedGrowthModelWithContactInhibition::ReadyToDivide() {
     assert(mpCell != nullptr);
     if (!mReadyToDivide)
     {
         UpdateCellCyclePhase();
-        if ((mCurrentCellCyclePhase == M_PHASE)) 
+        if ((mCurrentCellCyclePhase == M_PHASE) )
         {
             mReadyToDivide = true;
+            // if (mpCell->GetCellData()->GetItem("IsVertexBased") == 1.0 && mpCell->GetCellData()->GetItem("Num_Neighbours") < 5)
+            // {
+            //     mReadyToDivide = false;
+            // }
         }
     }
 
@@ -127,8 +144,12 @@ bool FixedGrowthModelWithContactInhibition::ReadyToDivide() {
 
     if (mReadyToDivide && (mpCell->GetCellData()->GetItem("growth inhibited") == 0.0))
     {
-        mpCell->GetCellData()->SetItem("Radius", (1.0/(std::sqrt(M_PI))));
+        double daughter_area = 0.5 * mpCell->GetCellData()->GetItem("target area");
+        mpCell->GetCellData()->SetItem("Radius", std::sqrt(daughter_area / M_PI));
         mpCell->GetCellData()->SetItem("cell age", 0.0);
+        mpCell->GetCellData()->SetItem("target area", daughter_area);
+
+
     }
     return mReadyToDivide;
 
@@ -136,77 +157,155 @@ bool FixedGrowthModelWithContactInhibition::ReadyToDivide() {
 
 void FixedGrowthModelWithContactInhibition::UpdateCellCyclePhase()
 {
-    
-    double timeSinceBirth = GetAge();
-    assert(timeSinceBirth >= 0);
-    
-    mPhaseTimer = mpCell->GetCellData()->GetItem("cell age");
-
-    // At birth, set target area and birth age based on normal random variable
-    if (mPhaseTimer < (SimulationTime::Instance()->GetTimeStep()))
+    // if the population is a vertex based cell population, we will use a seperate calculation to determine the target area of the cell based on its current age and the final area it will reach at the end of its growth phase
+    if (mpCell->GetCellData()->GetItem("IsVertexBased") == 1.0)
     {
-        double initial_radius = mpCell->GetCellData()->GetItem("Radius");
-        // mpCell->GetCellData()->SetItem("Initial_Radius", initial_radius);
-        double parent_cell_target_area = mpCell->GetCellData()->GetItem("target area");
         double growth_rate = mpCell->GetCellData()->GetItem("growth rate");
-        mPhaseTimer = 0.0;
+        double timeSinceBirth = GetAge();
+        assert(timeSinceBirth >= 0);
+        
+        mPhaseTimer = mpCell->GetCellData()->GetItem("cell age");
 
-        // generate normal random variable with mean 2 and std dev 0.4^2
-        double final_area_i = -1.0;
-        while (final_area_i <= 0.0)
+        // At birth, set final area and birth age based on normal random variable
+        if (mPhaseTimer < (SimulationTime::Instance()->GetTimeStep()))
         {
-            final_area_i = RandomNumberGenerator::Instance()->NormalRandomDeviate(2.0, 0.4);
-            // PRINT_VARIABLE(final_area_i);
+            double initial_area = 0.0;
+            // use the "volume" cell data item kept up to date by VolumeTrackingModifier
+            // initial_area = mpCell->GetCellData()->GetItem("volume");
+            initial_area = mpCell->GetCellData()->GetItem("target area");
+            // PRINT_VARIABLE(initial_area);
+
+            double birth_time;
+            do
+            {
+                birth_time = RandomNumberGenerator::Instance()->NormalRandomDeviate(1.0 / growth_rate, 0.2 / growth_rate);
+            }
+            while (birth_time <= 0.0);
+
+            double final_area_i = initial_area + growth_rate * birth_time;
+            mpCell->GetCellData()->SetItem("birth age", birth_time);
+            mpCell->GetCellData()->SetItem("final area", final_area_i);
         }
-        double initial_area = M_PI*initial_radius*initial_radius;
-        double birth_time = (final_area_i - initial_area)/growth_rate;
 
-        // double birth_time = (final_area_i - 0.5*parent_cell_target_area)/growth_rate;
-        mpCell->GetCellData()->SetItem("birth age", birth_time);
-        mpCell->GetCellData()->SetItem("target area", final_area_i);
-    }
-    
-    if (mPhaseTimer <= 0.0)
-    {
-        mPhaseTimer = SimulationTime::Instance()->GetTimeStep();
-    }
-    else 
-    {
+        double dt = SimulationTime::Instance()->GetTimeStep();
+        if (mPhaseTimer == 0.0)
+        {
+            mPhaseTimer = dt;
+            // double current_volume = mpCell->GetCellData()->GetItem("volume");
+            // mpCell->GetCellData()->SetItem("target area", current_volume);
 
-        mPhaseTimer += (SimulationTime::Instance()->GetTimeStep())*(1.0 - mpCell->GetCellData()->GetItem("growth inhibited"));
-        mpCell->SetBirthTime(SimulationTime::Instance()->GetTime() - mPhaseTimer);
-    }
+        }
+        else 
+        {
+            mPhaseTimer += (dt)*(1.0 - mpCell->GetCellData()->GetItem("growth inhibited"));
+            mpCell->SetBirthTime(SimulationTime::Instance()->GetTime() - mPhaseTimer);
+        }
 
-    double cell_birth_age = mpCell->GetCellData()->GetItem("birth age");
-    double target_area = mpCell->GetCellData()->GetItem("target area");
+        // PRINT_VARIABLE(mPhaseTimer);
+        // PRINT_VARIABLE(mpCell->GetCellData()->GetItem("volume"));
+        // PRINT_VARIABLE(mpCell->GetCellData()->GetItem("target area"));
+        // PRINT_VARIABLE(mpCell->GetCellData()->GetItem("target area")/mpCell->GetCellData()->GetItem("volume"));
 
-    mPhaseTimer = std::min(mPhaseTimer, cell_birth_age);
-    SetPhaseTimer(mPhaseTimer);
-    mpCell->GetCellData()->SetItem("cell age", mPhaseTimer);
+        double cell_birth_age = mpCell->GetCellData()->GetItem("birth age");
+        double final_area = mpCell->GetCellData()->GetItem("final area");
 
-    // double cells_radius = (1/(2*std::sqrt(2)))*std::sqrt(1 + (mPhaseTimer/(cell_birth_age)));
-    // double cells_radius = (0.5*std::sqrt(target_area/M_PI))*std::sqrt(1 + (mPhaseTimer/(cell_birth_age)));
-    double cells_radius = (std::sqrt(0.5*target_area/M_PI))*std::sqrt(1 + (mPhaseTimer/(cell_birth_age)));
+        // mPhaseTimer = std::min(mPhaseTimer, cell_birth_age);
+        SetPhaseTimer(mPhaseTimer);
+        mpCell->GetCellData()->SetItem("cell age", mPhaseTimer);
 
-    
+        double prefered_area = mpCell->GetCellData()->GetItem("target area");
+        prefered_area = std::min(final_area, prefered_area + growth_rate * dt * (1.0 - mpCell->GetCellData()->GetItem("growth inhibited"))); 
+        // prefered_area = std::min(final_area, prefered_area + growth_rate * dt); 
+        mpCell->GetCellData()->SetItem("target area", prefered_area);
+        
+        double cells_radius = std::sqrt(prefered_area/M_PI);
+        mpCell->GetCellData()->SetItem("Radius", cells_radius);
 
-    mpCell->GetCellData()->SetItem("Radius", cells_radius);
-
-
-    // Select the correct phase
-    if (mpCell->GetCellProliferativeType()->IsType<DifferentiatedCellProliferativeType>())
-    {
-        mCurrentCellCyclePhase = G_ZERO_PHASE;
-    }
-    else if (mPhaseTimer >= cell_birth_age)
-    {
-        mCurrentCellCyclePhase = M_PHASE;
+        // Select the correct phase (this was missing, so cells never reached M_PHASE and divided again)
+        if (mpCell->GetCellProliferativeType()->IsType<DifferentiatedCellProliferativeType>())
+        {
+            mCurrentCellCyclePhase = G_ZERO_PHASE;
+        }
+        else if (mPhaseTimer >= cell_birth_age)
+        {
+            mCurrentCellCyclePhase = M_PHASE;
+        }
+        else
+        {
+            mCurrentCellCyclePhase = G_ONE_PHASE;
+        }
     }
     else
     {
-        mCurrentCellCyclePhase = G_ONE_PHASE;
-    }
+        // TRACE("Error");
 
+        double timeSinceBirth = GetAge();
+        assert(timeSinceBirth >= 0);
+        
+        mPhaseTimer = mpCell->GetCellData()->GetItem("cell age");
+        double growth_rate = mpCell->GetCellData()->GetItem("growth rate");
+        assert(growth_rate > 0.0);
+
+        // At birth, set final area and birth age based on normal random variable
+        if (mPhaseTimer < (SimulationTime::Instance()->GetTimeStep()))
+        {
+            double initial_radius = mpCell->GetCellData()->GetItem("Radius");
+            double initial_area = M_PI * initial_radius * initial_radius;
+            mPhaseTimer = 0.0;
+
+            double birth_time;
+            do
+            {
+                birth_time = RandomNumberGenerator::Instance()->NormalRandomDeviate(1.0 / growth_rate, 0.2 / growth_rate);
+            }
+            while (birth_time <= 0.0);
+
+            double final_area_i = initial_area + growth_rate * birth_time;
+            mpCell->GetCellData()->SetItem("birth age", birth_time);
+            mpCell->GetCellData()->SetItem("final area", final_area_i);
+        }
+        
+        if (mPhaseTimer <= 0.0)
+        {
+            mPhaseTimer = SimulationTime::Instance()->GetTimeStep();
+        }
+        else 
+        {
+
+            mPhaseTimer += (SimulationTime::Instance()->GetTimeStep())*(1.0 - mpCell->GetCellData()->GetItem("growth inhibited"));
+            mpCell->SetBirthTime(SimulationTime::Instance()->GetTime() - mPhaseTimer);
+        }
+
+        double cell_birth_age = mpCell->GetCellData()->GetItem("birth age");
+        double final_area = mpCell->GetCellData()->GetItem("final area");
+        double initial_area = final_area - growth_rate * cell_birth_age;
+
+        mPhaseTimer = std::min(mPhaseTimer, cell_birth_age);
+        SetPhaseTimer(mPhaseTimer);
+        mpCell->GetCellData()->SetItem("cell age", mPhaseTimer);
+
+        double prefered_area = std::min(final_area, initial_area + growth_rate * mPhaseTimer);
+        double cells_radius = std::sqrt(prefered_area / M_PI);
+        mpCell->GetCellData()->SetItem("target area", prefered_area);
+        
+
+        mpCell->GetCellData()->SetItem("Radius", cells_radius);
+
+
+        // Select the correct phase
+        if (mpCell->GetCellProliferativeType()->IsType<DifferentiatedCellProliferativeType>())
+        {
+            mCurrentCellCyclePhase = G_ZERO_PHASE;
+        }
+        else if (mPhaseTimer >= cell_birth_age)
+        {
+            mCurrentCellCyclePhase = M_PHASE;
+        }
+        else
+        {
+            mCurrentCellCyclePhase = G_ONE_PHASE;
+        }
+    }
 
 }
 

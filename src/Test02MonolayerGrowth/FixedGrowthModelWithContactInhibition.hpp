@@ -52,6 +52,7 @@ private:
     
     double mPhaseTimer;
     double mLastCellAge;
+    bool mIsVertexBased = false; // Set externally since Cell has no back-reference to its population
     // double mBeta;  // Threshold for area fraction below which growth is inhibited
     // double mGamma; // Threshold for surface area fraction below which growth is inhibited
 
@@ -71,6 +72,10 @@ public:
     void SetPhaseTimer(const double value);
 
     double GetPhaseTimer();
+
+    void SetIsVertexBased(bool isVertexBased);
+
+    bool GetIsVertexBased() const;
 
     // void SetFreeAreaFraction(double mbeta);
     

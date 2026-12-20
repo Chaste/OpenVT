@@ -1,11 +1,14 @@
 clear; close all;
 
-BaseType = '/Users/dger0683/ChasteWorkspace/chaste_output/Test02MonlayerGrowthGrowth1d';
+BaseType = '/Users/dger0683/ChasteWorkspace/chaste_output_V2/Test02MonlayerGrowthGrowth1d';
 
 Models = {'Mesh_Linear','Mesh_Quadratic'};
 ModelTitles = {'Mesh Linear','Mesh Quadratic'};
+Models = {'Mesh_Linear'};
+
 
 TissueTypes = {'HomogeneousChain','HeterogeneousChain'};
+TissueTypes = {'HomogeneousChain'};
 
 num_runs = 10;
 alpha_weight = 0.1;

@@ -1,6 +1,6 @@
 /*
 
-Copyright (c) 2005-2024, University of Oxford.
+Copyright (c) 2005-2025, University of Oxford.
 All rights reserved.
 
 University of Oxford means the Chancellor, Masters and Scholars of the
@@ -32,35 +32,24 @@ LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
 OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 */
-#ifndef EXTENDEDADHESIONUPDATERULE_HPP_
-#define EXTENDEDADHESIONUPDATERULE_HPP_
+
+#ifndef GhostNodeAdderModifier_HPP_
+#define GhostNodeAdderModifier_HPP_
 
 #include "ChasteSerialization.hpp"
 #include <boost/serialization/base_object.hpp>
 
-#include "AdhesionPottsUpdateRule.hpp"
-#include "PottsBasedCellPopulation.hpp"
+#include "AbstractCellBasedSimulationModifier.hpp"
 
 /**
- * An adhesion update rule for use in cell-based simulations
- * using the cellular Potts model. 
- * 
- * This rule extends the rue to include boundary nodes 
+ * A modifier class in which the mean levels of Delta in neighbouring cells
+ * are computed and stored in CellData. To be used in conjunction with Delta
+ * Notch cell cycle models.
  */
 template<unsigned DIM>
-class ExtendedAdhesionPottsUpdateRule : public AdhesionPottsUpdateRule<DIM>
+class GhostNodeAdderModifier : public AbstractCellBasedSimulationModifier<DIM,DIM>
 {
-friend class TestPottsUpdateRules;
-
-private:
-
-    /**
-     * Cell-boundary node adhesion energy parameter.
-     * Set to the default value 100 in the constructor.
-     * \todo provide units
-     */
-    double mCellBoundaryNodeAdhesionEnergyParameter;
-
+    /** Needed for serialization. */
     friend class boost::serialization::access;
     /**
      * Boost Serialization method for archiving/checkpointing.
@@ -72,59 +61,62 @@ private:
     template<class Archive>
     void serialize(Archive & archive, const unsigned int version)
     {
-        archive & boost::serialization::base_object<AdhesionPottsUpdateRule<DIM> >(*this);
-        archive & mCellBoundaryNodeAdhesionEnergyParameter;
+        archive & boost::serialization::base_object<AbstractCellBasedSimulationModifier<DIM,DIM> >(*this);
+        archive & mVolumeThreshold;
     }
+
+    double mVolumeThreshold;
 
 public:
 
     /**
-     * Constructor.
+     * Default constructor.
      */
-    ExtendedAdhesionPottsUpdateRule();
+    GhostNodeAdderModifier();
 
     /**
      * Destructor.
      */
-    virtual ~ExtendedAdhesionPottsUpdateRule();
+    virtual ~GhostNodeAdderModifier();
+
+    virtual void SetVolumeThreshold(double volumeThreshold);
 
     /**
-     * Overridden EvaluateHamiltonianContribution() method
+     * Overridden UpdateAtEndOfTimeStep() method.
      *
-     * Uses  sum_adjacentsites (1-delta(spin(i),spin(j))) gamma(spin(i),spin(j))
+     * Specifies what to do in the simulation at the end of each time step.
      *
-     * @param currentNodeIndex The index of the current node/lattice site
-     * @param targetNodeIndex The index of the target node/lattice site
-     * @param rCellPopulation The cell population
-     *
-     * @return The difference in the Hamiltonian with the configuration of the target node
-     * having the same spin as the current node with the current configuration. i.e H_1-H_0
+     * @param rCellPopulation reference to the cell population
      */
-    double EvaluateHamiltonianContribution(unsigned currentNodeIndex,
-                                           unsigned targetNodeIndex,
-                                           PottsBasedCellPopulation<DIM>& rCellPopulation);
+    virtual void UpdateAtEndOfTimeStep(AbstractCellPopulation<DIM,DIM>& rCellPopulation);
 
     /**
-     * @return mCellBoundaryNodeAdhesionEnergyParameter
-     */
-    double GetCellBoundaryNodeAdhesionEnergyParameter();
-
-    /**
-     * Set mCellBoundaryNodeAdhesionEnergyParameter.
+     * Overridden SetupSolve() method.
      *
-     * @param cellBoundaryNodeAdhesionEnergyParameter the new value of mCellBoundaryNodeAdhesionEnergyParameter
+     * Specifies what to do in the simulation before the start of the time loop.
+     *
+     * @param rCellPopulation reference to the cell population
+     * @param outputDirectory the output directory, relative to where Chaste output is stored
      */
-    void SetCellBoundaryNodeAdhesionEnergyParameter(double cellBoundaryNodeAdhesionEnergyParameter);
+    virtual void SetupSolve(AbstractCellPopulation<DIM,DIM>& rCellPopulation, std::string outputDirectory);
 
     /**
-     * Overridden OutputUpdateRuleParameters() method.
+     * Helper method to remove ghost nodes if too small or only connected to real cells
+     *
+     * @param rCellPopulation reference to the cell population
+     */
+    void UpdateGhostNodes(AbstractCellPopulation<DIM,DIM>& rCellPopulation);
+
+    /**
+     * Overridden OutputSimulationModifierParameters() method.
+     * Output any simulation modifier parameters to file.
      *
      * @param rParamsFile the file stream to which the parameters are output
      */
-    void OutputUpdateRuleParameters(out_stream& rParamsFile);
+    void OutputSimulationModifierParameters(out_stream& rParamsFile);
 };
 
 #include "SerializationExportWrapper.hpp"
-EXPORT_TEMPLATE_CLASS_SAME_DIMS(ExtendedAdhesionPottsUpdateRule)
+EXPORT_TEMPLATE_CLASS_SAME_DIMS(GhostNodeAdderModifier)
 
-#endif /*EXTENDEDADHESIONUPDATERULE_HPP_*/
+#endif /*GhostNodeAdderModifier_HPP_*/
